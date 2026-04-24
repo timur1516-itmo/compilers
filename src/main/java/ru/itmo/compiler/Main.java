@@ -1,5 +1,6 @@
 package ru.itmo.compiler;
 
+import ru.itmo.compiler.core.interpreter.TreeInterpreter;
 import ru.itmo.compiler.core.lexer.Lexer;
 import ru.itmo.compiler.core.lexer.Token;
 import ru.itmo.compiler.core.parser.Parser;
@@ -13,6 +14,15 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) {
+        execute("""
+                var x: number = 2;
+                x = x + 5;
+                print x;
+                """);
+        runRandomFlow();
+    }
+
+    private static void runRandomFlow() {
         RandomProgramGenerator generator = new RandomProgramGenerator();
         Scanner scanner = new Scanner(System.in);
 
@@ -24,31 +34,37 @@ public class Main {
                 exit = true;
                 continue;
             }
-
             String randomCode = generator.generate(10);
-            System.out.println(randomCode);
 
-            Lexer lexer = new Lexer(randomCode);
-            List<Token> tokens = lexer.tokenize();
-            Parser parser = new Parser(tokens);
-            List<Statement> statements = parser.parse();
+        }
+    }
 
-            System.out.println("Успешно распарсено: " + statements.size() + " инструкций на верхнем уровне.");
+    private static void execute(String source) {
+        System.out.println(source);
 
-            AstPrinter astPrinter = new AstPrinter();
-            astPrinter.print(statements);
+        Lexer lexer = new Lexer(source);
+        List<Token> tokens = lexer.tokenize();
+        Parser parser = new Parser(tokens);
+        List<Statement> statements = parser.parse();
 
-            SemanticAnalyzer semanticAnalyzer = new SemanticAnalyzer();
-            semanticAnalyzer.analyze(statements);
+        System.out.println("Успешно распарсено: " + statements.size() + " инструкций на верхнем уровне.");
 
-            if (!semanticAnalyzer.getErrors().isEmpty()) {
-                System.out.println("Обнаружены ошибки семантического анализа:");
-                for (String error : semanticAnalyzer.getErrors()) {
-                    System.out.println("- " + error);
-                }
-            } else {
-                System.out.println("Семантический анализ прошел успешно, ошибок не обнаружено.");
+        AstPrinter astPrinter = new AstPrinter();
+        astPrinter.print(statements);
+
+        SemanticAnalyzer semanticAnalyzer = new SemanticAnalyzer();
+        semanticAnalyzer.analyze(statements);
+
+        if (!semanticAnalyzer.getErrors().isEmpty()) {
+            System.out.println("Обнаружены ошибки семантического анализа:");
+            for (String error : semanticAnalyzer.getErrors()) {
+                System.out.println("- " + error);
             }
+        } else {
+            System.out.println("Семантический анализ прошел успешно, ошибок не обнаружено.");
+            System.out.println("Результат выполнения:");
+            TreeInterpreter interpreter = new TreeInterpreter(System.out);
+            interpreter.interpret(statements);
         }
     }
 }
