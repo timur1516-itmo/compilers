@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class TreeInterpreterTest {
 
@@ -84,6 +85,74 @@ class TreeInterpreterTest {
                 """;
 
         assertProgramOutput(source, "true\nhello\n");
+    }
+
+    @Test
+    void executesFunctionCallsAndReturnsValues() {
+        String source = """
+                fun sum(a: number, b: number): number {
+                    return a + b;
+                }
+
+                var result: number = sum(2, 5);
+                print result;
+                """;
+
+        assertProgramOutput(source, "7\n");
+    }
+
+    @Test
+    void supportsRecursiveFunctions() {
+        String source = """
+                fun fact(n: number): number {
+                    if (n == 0) {
+                        return 1;
+                    }
+                    return n * fact(n - 1);
+                }
+
+                print fact(5);
+                """;
+
+        assertProgramOutput(source, "120\n");
+    }
+
+    @Test
+    void reportsSemanticErrorsForInvalidFunctionUsage() {
+        String source = """
+                fun sum(a: number, b: number): number {
+                    return a + b;
+                }
+
+                var x: number = sum(1, true);
+                return x;
+                """;
+
+        List<Statement> statements = parse(source);
+        SemanticAnalyzer analyzer = new SemanticAnalyzer();
+        analyzer.analyze(statements);
+
+        assertFalse(analyzer.getErrors().isEmpty());
+        assertTrue(analyzer.getErrors().stream().anyMatch(error -> error.contains("Argument 2 of function 'sum'")));
+        assertTrue(analyzer.getErrors().stream().anyMatch(error -> error.contains("Return statement is only allowed inside a function.")));
+    }
+
+    @Test
+    void requiresFunctionToReturnOnAllExecutionPaths() {
+        String source = """
+                fun choose(flag: bool): number {
+                    if (flag) {
+                        return 1;
+                    }
+                }
+                """;
+
+        List<Statement> statements = parse(source);
+        SemanticAnalyzer analyzer = new SemanticAnalyzer();
+        analyzer.analyze(statements);
+
+        assertTrue(analyzer.getErrors().stream().anyMatch(error ->
+                error.contains("Function 'choose' must return a value on all execution paths.")));
     }
 
     private void assertProgramOutput(String source, String expectedOutput) {

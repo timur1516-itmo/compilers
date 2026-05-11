@@ -25,10 +25,24 @@ public class AstPrinter {
             if (v.getInitializer() != null) {
                 printNode(v.getInitializer(), childIndent, true);
             }
+        } else if (node instanceof FunctionStatement) {
+            FunctionStatement function = (FunctionStatement) node;
+            System.out.println("FunctionStatement: " + function.getName() + " : " + function.getReturnType());
+            for (int j = 0; j < function.getParameters().size(); j++) {
+                printNode(function.getParameters().get(j), childIndent, false);
+            }
+            printNode(function.getBody(), childIndent, true);
+        } else if (node instanceof Parameter) {
+            Parameter parameter = (Parameter) node;
+            System.out.println("Parameter: " + parameter.getName() + " : " + parameter.getType());
         } else if (node instanceof PrintStatement) {
             PrintStatement p = (PrintStatement) node;
             System.out.println("PrintStatement");
             printNode(p.getExpression(), childIndent, true);
+        } else if (node instanceof ReturnStatement) {
+            ReturnStatement r = (ReturnStatement) node;
+            System.out.println("ReturnStatement");
+            printNode(r.getValue(), childIndent, true);
         } else if (node instanceof IfStatement) {
             IfStatement i = (IfStatement) node;
             System.out.println("IfStatement");
@@ -66,6 +80,12 @@ public class AstPrinter {
             AssignExpression assign = (AssignExpression) node;
             System.out.println("AssignExpression: " + assign.getName() + " =");
             printNode(assign.getValue(), childIndent, true);
+        } else if (node instanceof CallExpression) {
+            CallExpression call = (CallExpression) node;
+            System.out.println("CallExpression: " + call.getFunctionName());
+            for (int j = 0; j < call.getArguments().size(); j++) {
+                printNode(call.getArguments().get(j), childIndent, j == call.getArguments().size() - 1);
+            }
         } else if (node instanceof NumberExpression) {
             NumberExpression num = (NumberExpression) node;
             System.out.println("Number: " + num.getValue());

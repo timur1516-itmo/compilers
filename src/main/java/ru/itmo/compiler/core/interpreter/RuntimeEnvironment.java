@@ -1,13 +1,17 @@
 package ru.itmo.compiler.core.interpreter;
 
 import ru.itmo.compiler.core.parser.ast.Type;
+import ru.itmo.compiler.core.parser.ast.FunctionStatement;
+import ru.itmo.compiler.core.parser.ast.Parameter;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class RuntimeEnvironment {
     private final RuntimeEnvironment parent;
     private final Map<String, VariableSlot> variables = new HashMap<>();
+    private final Map<String, FunctionValue> functions = new HashMap<>();
 
     public RuntimeEnvironment() {
         this(null);
@@ -37,6 +41,17 @@ public class RuntimeEnvironment {
         slot.setValue(value);
     }
 
+    public void defineFunction(FunctionStatement function) {
+        if (functions.containsKey(function.getName())) {
+            throw new RuntimeException("Function '" + function.getName() + "' is already defined in the current scope.");
+        }
+        functions.put(function.getName(), new FunctionValue(function, this));
+    }
+
+    public FunctionValue getFunction(String name) {
+        return resolveFunction(name);
+    }
+
     private VariableSlot resolve(String name) {
         if (variables.containsKey(name)) {
             return variables.get(name);
@@ -45,6 +60,16 @@ public class RuntimeEnvironment {
             return parent.resolve(name);
         }
         throw new RuntimeException("Variable '" + name + "' is not defined.");
+    }
+
+    private FunctionValue resolveFunction(String name) {
+        if (functions.containsKey(name)) {
+            return functions.get(name);
+        }
+        if (parent != null) {
+            return parent.resolveFunction(name);
+        }
+        throw new RuntimeException("Function '" + name + "' is not defined.");
     }
 
     private static final class VariableSlot {
@@ -66,6 +91,36 @@ public class RuntimeEnvironment {
 
         private void setValue(Object value) {
             this.value = value;
+        }
+    }
+
+    public static final class FunctionValue {
+        private final FunctionStatement declaration;
+        private final RuntimeEnvironment closure;
+
+        private FunctionValue(FunctionStatement declaration, RuntimeEnvironment closure) {
+            this.declaration = declaration;
+            this.closure = closure;
+        }
+
+        public String getName() {
+            return declaration.getName();
+        }
+
+        public List<Parameter> getParameters() {
+            return declaration.getParameters();
+        }
+
+        public Type getReturnType() {
+            return declaration.getReturnType();
+        }
+
+        public FunctionStatement getDeclaration() {
+            return declaration;
+        }
+
+        public RuntimeEnvironment getClosure() {
+            return closure;
         }
     }
 }

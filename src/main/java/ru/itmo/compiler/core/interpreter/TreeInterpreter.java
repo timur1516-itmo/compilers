@@ -44,6 +44,9 @@ public class TreeInterpreter {
         if (expression instanceof UnaryExpression unaryExpression) {
             return evaluateUnary(unaryExpression);
         }
+        if (expression instanceof CallExpression callExpression) {
+            return evaluateCall(callExpression);
+        }
         if (expression instanceof BinaryExpression binaryExpression) {
             return evaluateBinary(binaryExpression);
         }
@@ -59,6 +62,10 @@ public class TreeInterpreter {
             environment.define(varStatement.getName(), varStatement.getType(), value);
             return;
         }
+        if (statement instanceof FunctionStatement functionStatement) {
+            environment.defineFunction(functionStatement);
+            return;
+        }
         if (statement instanceof PrintStatement printStatement) {
             output.println(formatValue(evaluate(printStatement.getExpression())));
             return;
@@ -66,6 +73,10 @@ public class TreeInterpreter {
         if (statement instanceof ExpressionStatement expressionStatement) {
             evaluate(expressionStatement.getExpression());
             return;
+        }
+        if (statement instanceof ReturnStatement returnStatement) {
+            Object value = evaluate(returnStatement.getValue());
+            throw new ReturnSignal(value);
         }
         if (statement instanceof BlockStatement blockStatement) {
             executeBlock(blockStatement.getStatements(), new RuntimeEnvironment(environment));
@@ -108,6 +119,36 @@ public class TreeInterpreter {
             case EXCL -> !asBoolean(operand);
             default -> throw new RuntimeException("Unsupported unary operator: " + expression.getOperator());
         };
+    }
+
+    private Object evaluateCall(CallExpression expression) {
+        RuntimeEnvironment.FunctionValue function = environment.getFunction(expression.getFunctionName());
+
+        if (function.getParameters().size() != expression.getArguments().size()) {
+            throw new RuntimeException("Function '" + function.getName() + "' expects " + function.getParameters().size()
+                    + " arguments, got " + expression.getArguments().size() + ".");
+        }
+
+        RuntimeEnvironment callEnvironment = new RuntimeEnvironment(function.getClosure());
+        callEnvironment.defineFunction(function.getDeclaration());
+
+        for (int i = 0; i < function.getParameters().size(); i++) {
+            Parameter parameter = function.getParameters().get(i);
+            Object argumentValue = evaluate(expression.getArguments().get(i));
+            requireType(argumentValue, parameter.getType(),
+                    "Cannot pass argument to parameter '" + parameter.getName() + "'.");
+            callEnvironment.define(parameter.getName(), parameter.getType(), argumentValue);
+        }
+
+        try {
+            executeBlock(function.getDeclaration().getBody().getStatements(), callEnvironment);
+        } catch (ReturnSignal signal) {
+            requireType(signal.getValue(), function.getReturnType(),
+                    "Function '" + function.getName() + "' returned invalid value.");
+            return signal.getValue();
+        }
+
+        throw new RuntimeException("Function '" + function.getName() + "' did not return a value.");
     }
 
     private Object evaluateBinary(BinaryExpression expression) {
@@ -183,5 +224,18 @@ public class TreeInterpreter {
             return Long.toString(number.longValue());
         }
         return String.valueOf(value);
+    }
+
+    private static final class ReturnSignal extends RuntimeException {
+        private final Object value;
+
+        private ReturnSignal(Object value) {
+            super(null, null, false, false);
+            this.value = value;
+        }
+
+        private Object getValue() {
+            return value;
+        }
     }
 }

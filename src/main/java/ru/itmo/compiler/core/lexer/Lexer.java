@@ -8,6 +8,8 @@ import java.util.Map;
 public class Lexer {
     private static final Map<String, TokenType> KEYWORDS = new HashMap<String, TokenType>() {{
         put("var", TokenType.VAR);
+        put("fun", TokenType.FUN);
+        put("return", TokenType.RETURN);
         put("number", TokenType.TYPE_NUMBER);
         put("string", TokenType.TYPE_STRING);
         put("bool", TokenType.TYPE_BOOL);
@@ -26,6 +28,7 @@ public class Lexer {
         put("&&", TokenType.AND);
         put("||", TokenType.OR);
         put(":", TokenType.COLON);
+        put(",", TokenType.COMMA);
         put("+", TokenType.PLUS);
         put("-", TokenType.MINUS);
         put("*", TokenType.STAR);

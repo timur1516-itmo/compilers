@@ -6,13 +6,26 @@ import ru.itmo.compiler.core.parser.ast.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class SemanticAnalyzer {
 
     private final List<String> errors = new ArrayList<>();
     private SemanticEnvironment environment = new SemanticEnvironment();
+    private Type currentFunctionReturnType;
 
     public void analyze(Iterable<Statement> statements) {
+        List<FunctionStatement> functions = new ArrayList<>();
+        for (Statement statement : statements) {
+            if (statement instanceof FunctionStatement functionStatement) {
+                functions.add(functionStatement);
+            }
+        }
+
+        for (FunctionStatement functionStatement : functions) {
+            registerFunction(functionStatement);
+        }
+
         for (Statement statement : statements) {
             visitStatement(statement);
         }
@@ -29,10 +42,19 @@ public class SemanticAnalyzer {
             if (!environment.defineVariable(varStatement.getName(), varStatement.getType())) {
                 errors.add("Variable '" + varStatement.getName() + "' is already defined.");
             }
+        } else if (statement instanceof FunctionStatement functionStatement) {
+            analyzeFunction(functionStatement);
         } else if (statement instanceof PrintStatement printStatement) {
             visitExpression(printStatement.getExpression());
         } else if (statement instanceof ExpressionStatement expressionStatement) {
             visitExpression(expressionStatement.getExpression());
+        } else if (statement instanceof ReturnStatement returnStatement) {
+            if (currentFunctionReturnType == null) {
+                errors.add("Return statement is only allowed inside a function.");
+            } else {
+                Type valueType = visitExpression(returnStatement.getValue());
+                requireType(valueType, currentFunctionReturnType, "Return statement must match function return type.");
+            }
         } else if (statement instanceof BlockStatement blockStatement) {
             SemanticEnvironment previousEnvironment = environment;
             environment = new SemanticEnvironment(previousEnvironment);
@@ -90,6 +112,37 @@ public class SemanticAnalyzer {
                         + "' of type '" + variableInfo.getType() + "'.");
             }
             return variableInfo.getType();
+        }
+        if (expression instanceof CallExpression callExpression) {
+            SemanticEnvironment.FunctionInfo functionInfo = environment.resolveFunction(callExpression.getFunctionName());
+            if (functionInfo == null) {
+                errors.add("Function '" + callExpression.getFunctionName() + "' is not defined.");
+                for (Expression argument : callExpression.getArguments()) {
+                    visitExpression(argument);
+                }
+                return null;
+            }
+
+            List<Type> parameterTypes = functionInfo.getParameterTypes();
+            if (parameterTypes.size() != callExpression.getArguments().size()) {
+                errors.add("Function '" + callExpression.getFunctionName() + "' expects " + parameterTypes.size()
+                        + " arguments, got " + callExpression.getArguments().size() + ".");
+            }
+
+            int count = Math.min(parameterTypes.size(), callExpression.getArguments().size());
+            for (int i = 0; i < count; i++) {
+                Type actualType = visitExpression(callExpression.getArguments().get(i));
+                Type expectedType = parameterTypes.get(i);
+                if (actualType != null && actualType != expectedType) {
+                    errors.add("Argument " + (i + 1) + " of function '" + callExpression.getFunctionName()
+                            + "' must have type '" + expectedType + "', got '" + actualType + "'.");
+                }
+            }
+            for (int i = count; i < callExpression.getArguments().size(); i++) {
+                visitExpression(callExpression.getArguments().get(i));
+            }
+
+            return functionInfo.getReturnType();
         }
         if (expression instanceof BinaryExpression binaryExpression) {
             Type leftType = visitExpression(binaryExpression.getLeft());
@@ -185,6 +238,60 @@ public class SemanticAnalyzer {
         if (actualType != null && actualType != expectedType) {
             errors.add(message + " Got '" + actualType + "'.");
         }
+    }
+
+    private void registerFunction(FunctionStatement functionStatement) {
+        List<Type> parameterTypes = functionStatement.getParameters()
+                .stream()
+                .map(Parameter::getType)
+                .collect(Collectors.toList());
+
+        if (!environment.defineFunction(functionStatement.getName(), parameterTypes, functionStatement.getReturnType())) {
+            errors.add("Function '" + functionStatement.getName() + "' is already defined.");
+        }
+    }
+
+    private void analyzeFunction(FunctionStatement functionStatement) {
+        SemanticEnvironment previousEnvironment = environment;
+        Type previousReturnType = currentFunctionReturnType;
+        environment = new SemanticEnvironment(previousEnvironment);
+        currentFunctionReturnType = functionStatement.getReturnType();
+
+        for (Parameter parameter : functionStatement.getParameters()) {
+            if (!environment.defineVariable(parameter.getName(), parameter.getType())) {
+                errors.add("Parameter '" + parameter.getName() + "' is already defined in function '"
+                        + functionStatement.getName() + "'.");
+            }
+        }
+
+        visitStatement(functionStatement.getBody());
+
+        if (!alwaysReturns(functionStatement.getBody())) {
+            errors.add("Function '" + functionStatement.getName() + "' must return a value on all execution paths.");
+        }
+
+        environment = previousEnvironment;
+        currentFunctionReturnType = previousReturnType;
+    }
+
+    private boolean alwaysReturns(Statement statement) {
+        if (statement instanceof ReturnStatement) {
+            return true;
+        }
+        if (statement instanceof BlockStatement blockStatement) {
+            for (Statement innerStatement : blockStatement.getStatements()) {
+                if (alwaysReturns(innerStatement)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (statement instanceof IfStatement ifStatement) {
+            return ifStatement.getElseBranch() != null
+                    && alwaysReturns(ifStatement.getThenBranch())
+                    && alwaysReturns(ifStatement.getElseBranch());
+        }
+        return false;
     }
 
     private void reportUnusedVariables(SemanticEnvironment env) {

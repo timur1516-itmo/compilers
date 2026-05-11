@@ -29,6 +29,7 @@ public class Parser {
 
     private Statement parseDeclaration() {
         if (match(TokenType.VAR)) return parseVarDeclaration();
+        if (match(TokenType.FUN)) return parseFunctionDeclaration();
         return parseStatement();
     }
 
@@ -36,6 +37,7 @@ public class Parser {
         if (match(TokenType.IF)) return parseIfStatement();
         if (match(TokenType.WHILE)) return parseWhileStatement();
         if (match(TokenType.PRINT)) return parsePrintStatement();
+        if (match(TokenType.RETURN)) return parseReturnStatement();
         if (match(TokenType.LBRACE)) return new BlockStatement(parseBlock());
         return parseExpressionStatement();
     }
@@ -48,6 +50,33 @@ public class Parser {
         Expression initializer = parseExpression();
         consume(TokenType.SEMICOLON, "Ожидается ';' после объявления переменной.");
         return new VarStatement(name.getValue(), type, initializer);
+    }
+
+    private Statement parseFunctionDeclaration() {
+        Token name = consume(TokenType.ID, "Ожидается имя функции.");
+        consume(TokenType.LPAREN, "Ожидается '(' после имени функции.");
+
+        List<Parameter> parameters = new ArrayList<>();
+        if (!check(TokenType.RPAREN)) {
+            do {
+                Token parameterName = consume(TokenType.ID, "Ожидается имя параметра.");
+                consume(TokenType.COLON, "Ожидается ':' после имени параметра.");
+                Type parameterType = parseType();
+                parameters.add(new Parameter(parameterName.getValue(), parameterType));
+            } while (match(TokenType.COMMA));
+        }
+
+        consume(TokenType.RPAREN, "Ожидается ')' после параметров функции.");
+        consume(TokenType.COLON, "Ожидается ':' перед типом возвращаемого значения.");
+        Type returnType = parseType();
+        consume(TokenType.LBRACE, "Ожидается '{' перед телом функции.");
+
+        return new FunctionStatement(
+                name.getValue(),
+                parameters,
+                returnType,
+                new BlockStatement(parseBlock())
+        );
     }
 
     private Statement parseIfStatement() {
@@ -74,6 +103,12 @@ public class Parser {
         Expression value = parseExpression();
         consume(TokenType.SEMICOLON, "Ожидается ';' после значения.");
         return new PrintStatement(value);
+    }
+
+    private Statement parseReturnStatement() {
+        Expression value = parseExpression();
+        consume(TokenType.SEMICOLON, "Ожидается ';' после return.");
+        return new ReturnStatement(value);
     }
 
     private Statement parseExpressionStatement() {
@@ -175,7 +210,38 @@ public class Parser {
             Expression right = parseUnary();
             return new UnaryExpression(op, right);
         }
-        return parsePrimary();
+        return parseCall();
+    }
+
+    private Expression parseCall() {
+        Expression expr = parsePrimary();
+
+        while (true) {
+            if (match(TokenType.LPAREN)) {
+                expr = finishCall(expr);
+                continue;
+            }
+            break;
+        }
+
+        return expr;
+    }
+
+    private Expression finishCall(Expression callee) {
+        if (!(callee instanceof VariableExpression variableExpression)) {
+            Token token = previous();
+            throw new RuntimeException("[Parser Error] Line " + token.getLine() + ": Недопустимый вызов функции.");
+        }
+
+        List<Expression> arguments = new ArrayList<>();
+        if (!check(TokenType.RPAREN)) {
+            do {
+                arguments.add(parseExpression());
+            } while (match(TokenType.COMMA));
+        }
+
+        consume(TokenType.RPAREN, "Ожидается ')' после аргументов вызова.");
+        return new CallExpression(variableExpression.getName(), arguments);
     }
 
     private Expression parsePrimary() {

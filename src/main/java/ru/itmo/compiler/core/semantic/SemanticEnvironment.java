@@ -11,6 +11,8 @@ public class SemanticEnvironment {
 
     private final SemanticEnvironment parent;
     private final Map<String, VariableInfo> variables = new HashMap<>();
+    private final Map<String, FunctionInfo> functions = new HashMap<>();
+
     public SemanticEnvironment() {
         this(null);
     }
@@ -51,6 +53,21 @@ public class SemanticEnvironment {
                 .collect(Collectors.toList());
     }
 
+    public boolean defineFunction(String name, List<Type> parameterTypes, Type returnType) {
+        if (functions.containsKey(name)) {
+            return false;
+        }
+        functions.put(name, new FunctionInfo(parameterTypes, returnType));
+        return true;
+    }
+
+    public FunctionInfo resolveFunction(String name) {
+        if (functions.containsKey(name)) {
+            return functions.get(name);
+        }
+        return parent != null ? parent.resolveFunction(name) : null;
+    }
+
     public static class VariableInfo {
         private final Type type;
         private boolean used;
@@ -70,6 +87,24 @@ public class SemanticEnvironment {
 
         public void markUsed() {
             used = true;
+        }
+    }
+
+    public static class FunctionInfo {
+        private final List<Type> parameterTypes;
+        private final Type returnType;
+
+        public FunctionInfo(List<Type> parameterTypes, Type returnType) {
+            this.parameterTypes = List.copyOf(parameterTypes);
+            this.returnType = returnType;
+        }
+
+        public List<Type> getParameterTypes() {
+            return parameterTypes;
+        }
+
+        public Type getReturnType() {
+            return returnType;
         }
     }
 }

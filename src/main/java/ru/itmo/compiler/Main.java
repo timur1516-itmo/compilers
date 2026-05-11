@@ -15,9 +15,12 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) {
         execute("""
-                var x: number = 2;
-                x = x + 5;
-                print x;
+                fun sum(a: number, b: number): number {
+                    return a + b;
+                }
+                
+                var result: number = sum(2, 5);
+                print result;
                 """);
         runRandomFlow();
     }
