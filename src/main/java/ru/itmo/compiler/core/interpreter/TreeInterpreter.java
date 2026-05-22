@@ -167,7 +167,7 @@ public class TreeInterpreter {
         Object right = evaluate(expression.getRight());
 
         return switch (operator) {
-            case PLUS -> asNumber(left) + asNumber(right);
+            case PLUS -> evaluatePlus(left, right);
             case MINUS -> asNumber(left) - asNumber(right);
             case STAR -> asNumber(left) * asNumber(right);
             case SLASH -> asNumber(left) / asNumber(right);
@@ -179,6 +179,17 @@ public class TreeInterpreter {
             case NEQ -> !isEqual(left, right);
             default -> throw new RuntimeException("Unsupported binary operator: " + operator);
         };
+    }
+
+    private Object evaluatePlus(Object left, Object right) {
+        if (left instanceof Double leftNumber && right instanceof Double rightNumber) {
+            return leftNumber + rightNumber;
+        }
+        if (left instanceof String leftString && right instanceof String rightString) {
+            return leftString + rightString;
+        }
+        throw new RuntimeException("Operator '+' requires operands of the same type 'number' or 'string', got '"
+                + typeOf(left) + "' and '" + typeOf(right) + "'.");
     }
 
     private double asNumber(Object value) {

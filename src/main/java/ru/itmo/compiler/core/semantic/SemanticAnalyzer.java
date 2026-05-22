@@ -169,6 +169,15 @@ public class SemanticAnalyzer {
 
         switch (operator) {
             case PLUS:
+                if (leftType == Type.STRING && rightType == Type.STRING) {
+                    return Type.STRING;
+                }
+                if (leftType == Type.NUMBER && rightType == Type.NUMBER) {
+                    return Type.NUMBER;
+                }
+                errors.add("Operator '" + operator + "' requires operands of type 'number' or 'string', got '" + leftType
+                        + "' and '" + rightType + "'.");
+                return null;
             case MINUS:
             case STAR:
             case SLASH:

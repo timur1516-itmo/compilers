@@ -3,6 +3,7 @@ package ru.itmo.compiler;
 import ru.itmo.compiler.core.interpreter.TreeInterpreter;
 import ru.itmo.compiler.core.lexer.Lexer;
 import ru.itmo.compiler.core.lexer.Token;
+import ru.itmo.compiler.core.optimizer.ConstantFolder;
 import ru.itmo.compiler.core.parser.Parser;
 import ru.itmo.compiler.core.parser.ast.Statement;
 import ru.itmo.compiler.core.semantic.SemanticAnalyzer;
@@ -52,11 +53,18 @@ public class Main {
 
         System.out.println("Успешно распарсено: " + statements.size() + " инструкций на верхнем уровне.");
 
+        System.out.println("AST до constant folding:");
         AstPrinter astPrinter = new AstPrinter();
         astPrinter.print(statements);
 
+        ConstantFolder constantFolder = new ConstantFolder();
+        List<Statement> optimizedStatements = constantFolder.fold(statements);
+
+        System.out.println("AST после constant folding:");
+        astPrinter.print(optimizedStatements);
+
         SemanticAnalyzer semanticAnalyzer = new SemanticAnalyzer();
-        semanticAnalyzer.analyze(statements);
+        semanticAnalyzer.analyze(optimizedStatements);
 
         if (!semanticAnalyzer.getErrors().isEmpty()) {
             System.out.println("Обнаружены ошибки семантического анализа:");
@@ -67,7 +75,7 @@ public class Main {
             System.out.println("Семантический анализ прошел успешно, ошибок не обнаружено.");
             System.out.println("Результат выполнения:");
             TreeInterpreter interpreter = new TreeInterpreter(System.out);
-            interpreter.interpret(statements);
+            interpreter.interpret(optimizedStatements);
         }
     }
 }

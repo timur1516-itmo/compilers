@@ -3,6 +3,7 @@ package ru.itmo.compiler.core.interpreter;
 import org.junit.jupiter.api.Test;
 import ru.itmo.compiler.core.lexer.Lexer;
 import ru.itmo.compiler.core.lexer.Token;
+import ru.itmo.compiler.core.optimizer.ConstantFolder;
 import ru.itmo.compiler.core.parser.Parser;
 import ru.itmo.compiler.core.parser.ast.Statement;
 import ru.itmo.compiler.core.semantic.SemanticAnalyzer;
@@ -88,6 +89,19 @@ class TreeInterpreterTest {
     }
 
     @Test
+    void supportsStringConcatenationAtCompileTimeAndRuntime() {
+        String source = """
+                var prefix: string = "hello";
+                var folded: string = "ab" + "cd";
+                var runtime: string = prefix + " world";
+                print folded;
+                print runtime;
+                """;
+
+        assertProgramOutput(source, "abcd\nhello world\n");
+    }
+
+    @Test
     void executesFunctionCallsAndReturnsValues() {
         String source = """
                 fun sum(a: number, b: number): number {
@@ -156,7 +170,7 @@ class TreeInterpreterTest {
     }
 
     private void assertProgramOutput(String source, String expectedOutput) {
-        List<Statement> statements = parse(source);
+        List<Statement> statements = fold(parse(source));
 
         SemanticAnalyzer analyzer = new SemanticAnalyzer();
         analyzer.analyze(statements);
@@ -174,5 +188,10 @@ class TreeInterpreterTest {
         List<Token> tokens = lexer.tokenize();
         Parser parser = new Parser(tokens);
         return parser.parse();
+    }
+
+    private List<Statement> fold(List<Statement> statements) {
+        ConstantFolder constantFolder = new ConstantFolder();
+        return constantFolder.fold(statements);
     }
 }
