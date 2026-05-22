@@ -123,4 +123,33 @@ public class RuntimeEnvironment {
             return closure;
         }
     }
+
+    public static final class ArrayValue {
+        private final Type elementType;
+        private final Object[] elements;
+
+        public ArrayValue(Type elementType, int size, Object defaultValue) {
+            this.elementType = elementType;
+            this.elements = new Object[size];
+            for (int i = 0; i < size; i++) {
+                elements[i] = defaultValue;
+            }
+        }
+
+        public Type getElementType() {
+            return elementType;
+        }
+
+        public int length() {
+            return elements.length;
+        }
+
+        public Object get(int index) {
+            return elements[index];
+        }
+
+        public void set(int index, Object value) {
+            elements[index] = value;
+        }
+    }
 }

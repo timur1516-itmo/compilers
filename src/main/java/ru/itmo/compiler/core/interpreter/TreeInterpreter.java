@@ -41,11 +41,35 @@ public class TreeInterpreter {
             environment.assign(assignExpression.getName(), value);
             return value;
         }
+        if (expression instanceof ArrayAssignmentExpression arrayAssignmentExpression) {
+            RuntimeEnvironment.ArrayValue arrayValue = asArray(evaluate(arrayAssignmentExpression.getArray()));
+            int index = asArrayIndex(evaluate(arrayAssignmentExpression.getIndex()), "Array index must be an integer.");
+            checkBounds(arrayValue, index);
+            Object value = evaluate(arrayAssignmentExpression.getValue());
+            requireType(value, arrayValue.getElementType(), "Cannot assign value to array element.");
+            arrayValue.set(index, value);
+            return value;
+        }
         if (expression instanceof UnaryExpression unaryExpression) {
             return evaluateUnary(unaryExpression);
         }
         if (expression instanceof CallExpression callExpression) {
             return evaluateCall(callExpression);
+        }
+        if (expression instanceof ArrayLiteralExpression arrayLiteralExpression) {
+            return evaluateArrayLiteral(arrayLiteralExpression);
+        }
+        if (expression instanceof ArrayCreationExpression arrayCreationExpression) {
+            return evaluateArrayCreation(arrayCreationExpression);
+        }
+        if (expression instanceof ArrayAccessExpression arrayAccessExpression) {
+            RuntimeEnvironment.ArrayValue arrayValue = asArray(evaluate(arrayAccessExpression.getArray()));
+            int index = asArrayIndex(evaluate(arrayAccessExpression.getIndex()), "Array index must be an integer.");
+            checkBounds(arrayValue, index);
+            return arrayValue.get(index);
+        }
+        if (expression instanceof PropertyAccessExpression propertyAccessExpression) {
+            return evaluatePropertyAccess(propertyAccessExpression);
         }
         if (expression instanceof BinaryExpression binaryExpression) {
             return evaluateBinary(binaryExpression);
@@ -151,6 +175,45 @@ public class TreeInterpreter {
         throw new RuntimeException("Function '" + function.getName() + "' did not return a value.");
     }
 
+    private Object evaluateArrayLiteral(ArrayLiteralExpression expression) {
+        if (expression.getElements().isEmpty()) {
+            throw new RuntimeException("Cannot evaluate empty array literal without an element type.");
+        }
+
+        Object firstValue = evaluate(expression.getElements().get(0));
+        Type elementType = typeOf(firstValue);
+        RuntimeEnvironment.ArrayValue arrayValue = new RuntimeEnvironment.ArrayValue(
+                elementType,
+                expression.getElements().size(),
+                defaultValue(elementType)
+        );
+        arrayValue.set(0, firstValue);
+
+        for (int i = 1; i < expression.getElements().size(); i++) {
+            Object value = evaluate(expression.getElements().get(i));
+            requireType(value, elementType, "Array literal element type mismatch.");
+            arrayValue.set(i, value);
+        }
+        return arrayValue;
+    }
+
+    private Object evaluateArrayCreation(ArrayCreationExpression expression) {
+        int size = asArrayIndex(evaluate(expression.getSize()), "Array size must be a non-negative integer.");
+        return new RuntimeEnvironment.ArrayValue(
+                expression.getElementType(),
+                size,
+                defaultValue(expression.getElementType())
+        );
+    }
+
+    private Object evaluatePropertyAccess(PropertyAccessExpression expression) {
+        RuntimeEnvironment.ArrayValue arrayValue = asArray(evaluate(expression.getTarget()));
+        if ("length".equals(expression.getPropertyName())) {
+            return (double) arrayValue.length();
+        }
+        throw new RuntimeException("Unsupported property '" + expression.getPropertyName() + "'.");
+    }
+
     private Object evaluateBinary(BinaryExpression expression) {
         TokenType operator = expression.getOperator();
 
@@ -208,7 +271,7 @@ public class TreeInterpreter {
 
     private void requireType(Object value, Type expectedType, String message) {
         Type actualType = typeOf(value);
-        if (actualType != expectedType) {
+        if (!actualType.equals(expectedType)) {
             throw new RuntimeException(message + " Expected '" + expectedType + "', got '" + actualType + "'.");
         }
     }
@@ -223,10 +286,16 @@ public class TreeInterpreter {
         if (value instanceof Boolean) {
             return Type.BOOL;
         }
+        if (value instanceof RuntimeEnvironment.ArrayValue arrayValue) {
+            return Type.arrayOf(arrayValue.getElementType());
+        }
         throw new RuntimeException("Unsupported runtime value type: " + value);
     }
 
     private boolean isEqual(Object left, Object right) {
+        if (left instanceof RuntimeEnvironment.ArrayValue || right instanceof RuntimeEnvironment.ArrayValue) {
+            throw new RuntimeException("Array equality is not supported.");
+        }
         return Objects.equals(left, right);
     }
 
@@ -234,7 +303,52 @@ public class TreeInterpreter {
         if (value instanceof Double number && number == Math.rint(number)) {
             return Long.toString(number.longValue());
         }
+        if (value instanceof RuntimeEnvironment.ArrayValue arrayValue) {
+            StringBuilder builder = new StringBuilder("[");
+            for (int i = 0; i < arrayValue.length(); i++) {
+                if (i > 0) {
+                    builder.append(", ");
+                }
+                builder.append(formatValue(arrayValue.get(i)));
+            }
+            builder.append(']');
+            return builder.toString();
+        }
         return String.valueOf(value);
+    }
+
+    private RuntimeEnvironment.ArrayValue asArray(Object value) {
+        if (value instanceof RuntimeEnvironment.ArrayValue arrayValue) {
+            return arrayValue;
+        }
+        throw new RuntimeException("Expected value of type 'array', got '" + typeOf(value) + "'.");
+    }
+
+    private int asArrayIndex(Object value, String message) {
+        double number = asNumber(value);
+        if (number < 0 || number != Math.rint(number) || number > Integer.MAX_VALUE) {
+            throw new RuntimeException(message + " Got '" + number + "'.");
+        }
+        return (int) number;
+    }
+
+    private void checkBounds(RuntimeEnvironment.ArrayValue arrayValue, int index) {
+        if (index < 0 || index >= arrayValue.length()) {
+            throw new RuntimeException("Array index out of bounds: " + index + " for length " + arrayValue.length() + ".");
+        }
+    }
+
+    private Object defaultValue(Type type) {
+        if (Type.NUMBER.equals(type)) {
+            return 0.0;
+        }
+        if (Type.STRING.equals(type)) {
+            return "";
+        }
+        if (Type.BOOL.equals(type)) {
+            return false;
+        }
+        throw new RuntimeException("Unsupported array element type: " + type);
     }
 
     private static final class ReturnSignal extends RuntimeException {

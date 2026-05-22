@@ -14,8 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TreeInterpreterTest {
 
@@ -167,6 +168,57 @@ class TreeInterpreterTest {
 
         assertTrue(analyzer.getErrors().stream().anyMatch(error ->
                 error.contains("Function 'choose' must return a value on all execution paths.")));
+    }
+
+    @Test
+    void supportsArrayCreationMutationLengthAndReferencePassing() {
+        String source = """
+                fun update(values: number[]): number[] {
+                    values[1] = values[1] + 5;
+                    return values;
+                }
+
+                var items: number[] = new number[3];
+                items[0] = 7;
+                var alias: number[] = update(items);
+                print items[0];
+                print items[1];
+                print alias.length;
+                """;
+
+        assertProgramOutput(source, "7\n5\n3\n");
+    }
+
+    @Test
+    void supportsArrayLiteralsAndDefaultValues() {
+        String source = """
+                var numbers: number[] = [1, 2, 3];
+                var strings: string[] = new string[2];
+                var flags: bool[] = new bool[2];
+                print numbers[2];
+                print strings[0];
+                print flags[1];
+                """;
+
+        assertProgramOutput(source, "3\n\nfalse\n");
+    }
+
+    @Test
+    void throwsRuntimeErrorForOutOfBoundsArrayAccess() {
+        String source = """
+                var items: number[] = [1, 2];
+                print items[2];
+                """;
+
+        List<Statement> statements = fold(parse(source));
+        SemanticAnalyzer analyzer = new SemanticAnalyzer();
+        analyzer.analyze(statements);
+        assertTrue(analyzer.getErrors().isEmpty(), () -> "Unexpected semantic errors: " + analyzer.getErrors());
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        TreeInterpreter interpreter = new TreeInterpreter(new PrintStream(output, true, StandardCharsets.UTF_8));
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> interpreter.interpret(statements));
+        assertTrue(exception.getMessage().contains("Array index out of bounds"));
     }
 
     private void assertProgramOutput(String source, String expectedOutput) {

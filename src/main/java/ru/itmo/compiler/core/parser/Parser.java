@@ -135,9 +135,15 @@ public class Parser {
         if (match(TokenType.EQ)) {
             Token equals = previous();
             Expression value = parseAssignment();
-            if (expr instanceof VariableExpression) {
-                VariableExpression varExpr = (VariableExpression) expr;
+            if (expr instanceof VariableExpression varExpr) {
                 return new AssignExpression(varExpr.getName(), value);
+            }
+            if (expr instanceof ArrayAccessExpression arrayAccessExpression) {
+                return new ArrayAssignmentExpression(
+                        arrayAccessExpression.getArray(),
+                        arrayAccessExpression.getIndex(),
+                        value
+                );
             }
             throw new RuntimeException("[Parser Error] Line " + equals.getLine() + ": Недопустимая цель для присваивания.");
         }
@@ -221,6 +227,17 @@ public class Parser {
                 expr = finishCall(expr);
                 continue;
             }
+            if (match(TokenType.LBRACKET)) {
+                Expression index = parseExpression();
+                consume(TokenType.RBRACKET, "Ожидается ']' после индекса.");
+                expr = new ArrayAccessExpression(expr, index);
+                continue;
+            }
+            if (match(TokenType.DOT)) {
+                Token property = consume(TokenType.ID, "Ожидается имя свойства после '.'.");
+                expr = new PropertyAccessExpression(expr, property.getValue());
+                continue;
+            }
             break;
         }
 
@@ -258,6 +275,23 @@ public class Parser {
         if (match(TokenType.FALSE)) {
             return new BoolExpression(false);
         }
+        if (match(TokenType.NEW)) {
+            Type elementType = parseBaseType();
+            consume(TokenType.LBRACKET, "Ожидается '[' после типа массива.");
+            Expression size = parseExpression();
+            consume(TokenType.RBRACKET, "Ожидается ']' после размера массива.");
+            return new ArrayCreationExpression(elementType, size);
+        }
+        if (match(TokenType.LBRACKET)) {
+            List<Expression> elements = new ArrayList<>();
+            if (!check(TokenType.RBRACKET)) {
+                do {
+                    elements.add(parseExpression());
+                } while (match(TokenType.COMMA));
+            }
+            consume(TokenType.RBRACKET, "Ожидается ']' после литерала массива.");
+            return new ArrayLiteralExpression(elements);
+        }
         if (match(TokenType.ID)) {
             return new VariableExpression(previous().getValue());
         }
@@ -270,6 +304,15 @@ public class Parser {
     }
 
     private Type parseType() {
+        Type type = parseBaseType();
+        while (match(TokenType.LBRACKET)) {
+            consume(TokenType.RBRACKET, "Ожидается ']' после типа массива.");
+            type = Type.arrayOf(type);
+        }
+        return type;
+    }
+
+    private Type parseBaseType() {
         if (match(TokenType.TYPE_NUMBER)) {
             return Type.NUMBER;
         }

@@ -80,6 +80,32 @@ class ConstantFolderTest {
         assertEquals(20.0, secondArgument.getValue());
     }
 
+    @Test
+    void foldsExpressionsInsideArraySyntax() {
+        List<Statement> statements = fold("""
+                var items: number[] = [1 + 2, 3 * 4];
+                var other: number[] = new number[2 + 3];
+                print items[1 + 1];
+                """);
+
+        VarStatement literalStatement = assertInstanceOf(VarStatement.class, statements.get(0));
+        ArrayLiteralExpression arrayLiteral = assertInstanceOf(ArrayLiteralExpression.class, literalStatement.getInitializer());
+        NumberExpression first = assertInstanceOf(NumberExpression.class, arrayLiteral.getElements().get(0));
+        NumberExpression second = assertInstanceOf(NumberExpression.class, arrayLiteral.getElements().get(1));
+        assertEquals(3.0, first.getValue());
+        assertEquals(12.0, second.getValue());
+
+        VarStatement creationStatement = assertInstanceOf(VarStatement.class, statements.get(1));
+        ArrayCreationExpression creationExpression = assertInstanceOf(ArrayCreationExpression.class, creationStatement.getInitializer());
+        NumberExpression size = assertInstanceOf(NumberExpression.class, creationExpression.getSize());
+        assertEquals(5.0, size.getValue());
+
+        PrintStatement printStatement = assertInstanceOf(PrintStatement.class, statements.get(2));
+        ArrayAccessExpression accessExpression = assertInstanceOf(ArrayAccessExpression.class, printStatement.getExpression());
+        NumberExpression index = assertInstanceOf(NumberExpression.class, accessExpression.getIndex());
+        assertEquals(2.0, index.getValue());
+    }
+
     private List<Statement> fold(String source) {
         Lexer lexer = new Lexer(source);
         List<Token> tokens = lexer.tokenize();

@@ -34,8 +34,8 @@ public class SemanticAnalyzer {
 
     public void visitStatement(Statement statement) {
         if (statement instanceof VarStatement varStatement) {
-            Type initializerType = visitExpression(varStatement.getInitializer());
-            if (initializerType != null && initializerType != varStatement.getType()) {
+            Type initializerType = visitExpression(varStatement.getInitializer(), varStatement.getType());
+            if (initializerType != null && !initializerType.equals(varStatement.getType())) {
                 errors.add("Cannot assign value of type '" + initializerType + "' to variable '" + varStatement.getName()
                         + "' of type '" + varStatement.getType() + "'.");
             }
@@ -52,7 +52,7 @@ public class SemanticAnalyzer {
             if (currentFunctionReturnType == null) {
                 errors.add("Return statement is only allowed inside a function.");
             } else {
-                Type valueType = visitExpression(returnStatement.getValue());
+                Type valueType = visitExpression(returnStatement.getValue(), currentFunctionReturnType);
                 requireType(valueType, currentFunctionReturnType, "Return statement must match function return type.");
             }
         } else if (statement instanceof BlockStatement blockStatement) {
@@ -82,6 +82,10 @@ public class SemanticAnalyzer {
     }
 
     public Type visitExpression(Expression expression) {
+        return visitExpression(expression, null);
+    }
+
+    private Type visitExpression(Expression expression, Type expectedType) {
         if (expression instanceof NumberExpression) {
             return Type.NUMBER;
         }
@@ -101,48 +105,65 @@ public class SemanticAnalyzer {
             return variableInfo.getType();
         }
         if (expression instanceof AssignExpression assignExpression) {
-            Type valueType = visitExpression(assignExpression.getValue());
             SemanticEnvironment.VariableInfo variableInfo = environment.resolveVariable(assignExpression.getName());
+            Type targetType = variableInfo != null ? variableInfo.getType() : null;
+            Type valueType = visitExpression(assignExpression.getValue(), targetType);
             if (variableInfo == null) {
                 errors.add("Variable '" + assignExpression.getName() + "' is not defined.");
                 return null;
             }
-            if (valueType != null && variableInfo.getType() != valueType) {
+            if (valueType != null && !variableInfo.getType().equals(valueType)) {
                 errors.add("Cannot assign value of type '" + valueType + "' to variable '" + assignExpression.getName()
                         + "' of type '" + variableInfo.getType() + "'.");
             }
             return variableInfo.getType();
         }
-        if (expression instanceof CallExpression callExpression) {
-            SemanticEnvironment.FunctionInfo functionInfo = environment.resolveFunction(callExpression.getFunctionName());
-            if (functionInfo == null) {
-                errors.add("Function '" + callExpression.getFunctionName() + "' is not defined.");
-                for (Expression argument : callExpression.getArguments()) {
-                    visitExpression(argument);
-                }
+        if (expression instanceof ArrayAssignmentExpression arrayAssignmentExpression) {
+            Type arrayType = visitExpression(arrayAssignmentExpression.getArray());
+            if (!requireArrayType(arrayType, "Array assignment target must have an array type.")) {
+                visitExpression(arrayAssignmentExpression.getIndex());
+                visitExpression(arrayAssignmentExpression.getValue());
                 return null;
             }
 
-            List<Type> parameterTypes = functionInfo.getParameterTypes();
-            if (parameterTypes.size() != callExpression.getArguments().size()) {
-                errors.add("Function '" + callExpression.getFunctionName() + "' expects " + parameterTypes.size()
-                        + " arguments, got " + callExpression.getArguments().size() + ".");
-            }
+            Type indexType = visitExpression(arrayAssignmentExpression.getIndex());
+            requireType(indexType, Type.NUMBER, "Array index must have type 'number'.");
 
-            int count = Math.min(parameterTypes.size(), callExpression.getArguments().size());
-            for (int i = 0; i < count; i++) {
-                Type actualType = visitExpression(callExpression.getArguments().get(i));
-                Type expectedType = parameterTypes.get(i);
-                if (actualType != null && actualType != expectedType) {
-                    errors.add("Argument " + (i + 1) + " of function '" + callExpression.getFunctionName()
-                            + "' must have type '" + expectedType + "', got '" + actualType + "'.");
-                }
+            Type elementType = arrayType.getElementType();
+            Type valueType = visitExpression(arrayAssignmentExpression.getValue(), elementType);
+            requireType(valueType, elementType, "Assigned value must match array element type.");
+            return elementType;
+        }
+        if (expression instanceof ArrayLiteralExpression arrayLiteralExpression) {
+            return resolveArrayLiteralType(arrayLiteralExpression, expectedType);
+        }
+        if (expression instanceof ArrayCreationExpression arrayCreationExpression) {
+            Type sizeType = visitExpression(arrayCreationExpression.getSize());
+            requireType(sizeType, Type.NUMBER, "Array size must have type 'number'.");
+            return Type.arrayOf(arrayCreationExpression.getElementType());
+        }
+        if (expression instanceof ArrayAccessExpression arrayAccessExpression) {
+            Type arrayType = visitExpression(arrayAccessExpression.getArray());
+            Type indexType = visitExpression(arrayAccessExpression.getIndex());
+            requireType(indexType, Type.NUMBER, "Array index must have type 'number'.");
+            if (!requireArrayType(arrayType, "Indexed expression must have an array type.")) {
+                return null;
             }
-            for (int i = count; i < callExpression.getArguments().size(); i++) {
-                visitExpression(callExpression.getArguments().get(i));
+            return arrayType.getElementType();
+        }
+        if (expression instanceof PropertyAccessExpression propertyAccessExpression) {
+            Type targetType = visitExpression(propertyAccessExpression.getTarget());
+            if (!"length".equals(propertyAccessExpression.getPropertyName())) {
+                errors.add("Unsupported property '" + propertyAccessExpression.getPropertyName() + "'.");
+                return null;
             }
-
-            return functionInfo.getReturnType();
+            if (!requireArrayType(targetType, "Property 'length' is only available on arrays.")) {
+                return null;
+            }
+            return Type.NUMBER;
+        }
+        if (expression instanceof CallExpression callExpression) {
+            return visitCallExpression(callExpression);
         }
         if (expression instanceof BinaryExpression binaryExpression) {
             Type leftType = visitExpression(binaryExpression.getLeft());
@@ -156,6 +177,78 @@ public class SemanticAnalyzer {
 
         errors.add("Unsupported expression type: " + expression.getClass().getSimpleName());
         return null;
+    }
+
+    private Type visitCallExpression(CallExpression callExpression) {
+        SemanticEnvironment.FunctionInfo functionInfo = environment.resolveFunction(callExpression.getFunctionName());
+        if (functionInfo == null) {
+            errors.add("Function '" + callExpression.getFunctionName() + "' is not defined.");
+            for (Expression argument : callExpression.getArguments()) {
+                visitExpression(argument);
+            }
+            return null;
+        }
+
+        List<Type> parameterTypes = functionInfo.getParameterTypes();
+        if (parameterTypes.size() != callExpression.getArguments().size()) {
+            errors.add("Function '" + callExpression.getFunctionName() + "' expects " + parameterTypes.size()
+                    + " arguments, got " + callExpression.getArguments().size() + ".");
+        }
+
+        int count = Math.min(parameterTypes.size(), callExpression.getArguments().size());
+        for (int i = 0; i < count; i++) {
+            Type expectedType = parameterTypes.get(i);
+            Type actualType = visitExpression(callExpression.getArguments().get(i), expectedType);
+            if (actualType != null && !actualType.equals(expectedType)) {
+                errors.add("Argument " + (i + 1) + " of function '" + callExpression.getFunctionName()
+                        + "' must have type '" + expectedType + "', got '" + actualType + "'.");
+            }
+        }
+        for (int i = count; i < callExpression.getArguments().size(); i++) {
+            visitExpression(callExpression.getArguments().get(i));
+        }
+
+        return functionInfo.getReturnType();
+    }
+
+    private Type resolveArrayLiteralType(ArrayLiteralExpression arrayLiteralExpression, Type expectedType) {
+        Type expectedElementType = null;
+        if (expectedType != null && expectedType.isArray()) {
+            expectedElementType = expectedType.getElementType();
+        }
+
+        Type resolvedElementType = expectedElementType;
+        for (Expression element : arrayLiteralExpression.getElements()) {
+            Type actualElementType = visitExpression(element, expectedElementType);
+            if (actualElementType == null) {
+                continue;
+            }
+            if (resolvedElementType == null) {
+                resolvedElementType = actualElementType;
+                continue;
+            }
+            if (!resolvedElementType.equals(actualElementType)) {
+                errors.add("Array literal elements must have the same type, got '" + resolvedElementType
+                        + "' and '" + actualElementType + "'.");
+            }
+        }
+
+        if (resolvedElementType == null) {
+            errors.add("Cannot infer type of empty array literal.");
+            return null;
+        }
+        return Type.arrayOf(resolvedElementType);
+    }
+
+    private boolean requireArrayType(Type type, String message) {
+        if (type == null) {
+            return false;
+        }
+        if (!type.isArray()) {
+            errors.add(message + " Got '" + type + "'.");
+            return false;
+        }
+        return true;
     }
 
     public List<String> getErrors() {
@@ -207,7 +300,11 @@ public class SemanticAnalyzer {
                 return null;
             case EQEQ:
             case NEQ:
-                if (leftType == rightType) {
+                if (leftType.isArray() || rightType.isArray()) {
+                    errors.add("Operator '" + operator + "' does not support array operands.");
+                    return null;
+                }
+                if (leftType.equals(rightType)) {
                     return Type.BOOL;
                 }
                 errors.add("Operator '" + operator + "' requires operands of the same type, got '" + leftType
@@ -244,7 +341,7 @@ public class SemanticAnalyzer {
     }
 
     private void requireType(Type actualType, Type expectedType, String message) {
-        if (actualType != null && actualType != expectedType) {
+        if (actualType != null && !actualType.equals(expectedType)) {
             errors.add(message + " Got '" + actualType + "'.");
         }
     }

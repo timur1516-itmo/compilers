@@ -80,6 +80,38 @@ public class ConstantFolder {
             }
             return new CallExpression(callExpression.getFunctionName(), foldedArguments);
         }
+        if (expression instanceof ArrayLiteralExpression arrayLiteralExpression) {
+            List<Expression> foldedElements = new ArrayList<>(arrayLiteralExpression.getElements().size());
+            for (Expression element : arrayLiteralExpression.getElements()) {
+                foldedElements.add(foldExpression(element));
+            }
+            return new ArrayLiteralExpression(foldedElements);
+        }
+        if (expression instanceof ArrayCreationExpression arrayCreationExpression) {
+            return new ArrayCreationExpression(
+                    arrayCreationExpression.getElementType(),
+                    foldExpression(arrayCreationExpression.getSize())
+            );
+        }
+        if (expression instanceof ArrayAccessExpression arrayAccessExpression) {
+            return new ArrayAccessExpression(
+                    foldExpression(arrayAccessExpression.getArray()),
+                    foldExpression(arrayAccessExpression.getIndex())
+            );
+        }
+        if (expression instanceof ArrayAssignmentExpression arrayAssignmentExpression) {
+            return new ArrayAssignmentExpression(
+                    foldExpression(arrayAssignmentExpression.getArray()),
+                    foldExpression(arrayAssignmentExpression.getIndex()),
+                    foldExpression(arrayAssignmentExpression.getValue())
+            );
+        }
+        if (expression instanceof PropertyAccessExpression propertyAccessExpression) {
+            return new PropertyAccessExpression(
+                    foldExpression(propertyAccessExpression.getTarget()),
+                    propertyAccessExpression.getPropertyName()
+            );
+        }
         if (expression instanceof AssignExpression assignExpression) {
             return new AssignExpression(assignExpression.getName(), foldExpression(assignExpression.getValue()));
         }
@@ -116,10 +148,10 @@ public class ConstantFolder {
             case GTEQ -> left.isNumber() && right.isNumber()
                     ? LiteralValue.bool(left.asNumber() >= right.asNumber())
                     : null;
-            case EQEQ -> left.type() == right.type()
+            case EQEQ -> left.type().equals(right.type())
                     ? LiteralValue.bool(Objects.equals(left.value(), right.value()))
                     : null;
-            case NEQ -> left.type() == right.type()
+            case NEQ -> left.type().equals(right.type())
                     ? LiteralValue.bool(!Objects.equals(left.value(), right.value()))
                     : null;
             case AND -> left.isBool() && right.isBool()
@@ -182,15 +214,15 @@ public class ConstantFolder {
         }
 
         private boolean isNumber() {
-            return type == Type.NUMBER;
+            return Type.NUMBER.equals(type);
         }
 
         private boolean isString() {
-            return type == Type.STRING;
+            return Type.STRING.equals(type);
         }
 
         private boolean isBool() {
-            return type == Type.BOOL;
+            return Type.BOOL.equals(type);
         }
 
         private double asNumber() {
@@ -206,11 +238,16 @@ public class ConstantFolder {
         }
 
         private Expression toExpression() {
-            return switch (type) {
-                case NUMBER -> new NumberExpression(asNumber());
-                case STRING -> new StringExpression(asString());
-                case BOOL -> new BoolExpression(asBool());
-            };
+            if (Type.NUMBER.equals(type)) {
+                return new NumberExpression(asNumber());
+            }
+            if (Type.STRING.equals(type)) {
+                return new StringExpression(asString());
+            }
+            if (Type.BOOL.equals(type)) {
+                return new BoolExpression(asBool());
+            }
+            throw new IllegalStateException("Unsupported literal type: " + type);
         }
     }
 }

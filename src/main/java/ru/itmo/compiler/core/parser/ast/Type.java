@@ -1,22 +1,73 @@
 package ru.itmo.compiler.core.parser.ast;
 
-public enum Type {
-    NUMBER("number"),
-    STRING("string"),
-    BOOL("bool");
+import java.util.Objects;
 
-    private final String displayName;
+public abstract class Type {
+    public static final Type NUMBER = new PrimitiveType("number");
+    public static final Type STRING = new PrimitiveType("string");
+    public static final Type BOOL = new PrimitiveType("bool");
 
-    Type(String displayName) {
-        this.displayName = displayName;
+    public static Type arrayOf(Type elementType) {
+        return new ArrayType(elementType);
     }
 
-    public String getDisplayName() {
-        return displayName;
+    public boolean isArray() {
+        return false;
     }
 
-    @Override
-    public String toString() {
-        return displayName;
+    public Type getElementType() {
+        throw new IllegalStateException("Type '" + this + "' is not an array.");
+    }
+
+    private static final class PrimitiveType extends Type {
+        private final String displayName;
+
+        private PrimitiveType(String displayName) {
+            this.displayName = displayName;
+        }
+
+        @Override
+        public String toString() {
+            return displayName;
+        }
+    }
+
+    private static final class ArrayType extends Type {
+        private final Type elementType;
+
+        private ArrayType(Type elementType) {
+            this.elementType = Objects.requireNonNull(elementType);
+        }
+
+        @Override
+        public boolean isArray() {
+            return true;
+        }
+
+        @Override
+        public Type getElementType() {
+            return elementType;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof ArrayType other)) {
+                return false;
+            }
+            return elementType.equals(other.elementType);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(elementType);
+        }
+
+        @Override
+        public String toString() {
+            return elementType + "[]";
+        }
     }
 }

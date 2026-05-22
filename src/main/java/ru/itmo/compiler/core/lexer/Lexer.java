@@ -19,6 +19,7 @@ public class Lexer {
         put("if", TokenType.IF);
         put("else", TokenType.ELSE);
         put("while", TokenType.WHILE);
+        put("new", TokenType.NEW);
     }};
     private static final Map<String, TokenType> OPERATORS = new HashMap<String, TokenType>() {{
         put("==", TokenType.EQEQ);
@@ -29,6 +30,7 @@ public class Lexer {
         put("||", TokenType.OR);
         put(":", TokenType.COLON);
         put(",", TokenType.COMMA);
+        put(".", TokenType.DOT);
         put("+", TokenType.PLUS);
         put("-", TokenType.MINUS);
         put("*", TokenType.STAR);
@@ -39,6 +41,8 @@ public class Lexer {
         put("!", TokenType.EXCL);
         put("(", TokenType.LPAREN);
         put(")", TokenType.RPAREN);
+        put("[", TokenType.LBRACKET);
+        put("]", TokenType.RBRACKET);
         put("{", TokenType.LBRACE);
         put("}", TokenType.RBRACE);
         put(";", TokenType.SEMICOLON);

@@ -80,6 +80,26 @@ public class AstPrinter {
             AssignExpression assign = (AssignExpression) node;
             System.out.println("AssignExpression: " + assign.getName() + " =");
             printNode(assign.getValue(), childIndent, true);
+        } else if (node instanceof ArrayAssignmentExpression arrayAssignment) {
+            System.out.println("ArrayAssignmentExpression");
+            printNode(arrayAssignment.getArray(), childIndent, false);
+            printNode(arrayAssignment.getIndex(), childIndent, false);
+            printNode(arrayAssignment.getValue(), childIndent, true);
+        } else if (node instanceof ArrayAccessExpression arrayAccess) {
+            System.out.println("ArrayAccessExpression");
+            printNode(arrayAccess.getArray(), childIndent, false);
+            printNode(arrayAccess.getIndex(), childIndent, true);
+        } else if (node instanceof ArrayLiteralExpression arrayLiteral) {
+            System.out.println("ArrayLiteralExpression");
+            for (int j = 0; j < arrayLiteral.getElements().size(); j++) {
+                printNode(arrayLiteral.getElements().get(j), childIndent, j == arrayLiteral.getElements().size() - 1);
+            }
+        } else if (node instanceof ArrayCreationExpression arrayCreation) {
+            System.out.println("ArrayCreationExpression: " + arrayCreation.getElementType() + "[]");
+            printNode(arrayCreation.getSize(), childIndent, true);
+        } else if (node instanceof PropertyAccessExpression propertyAccess) {
+            System.out.println("PropertyAccessExpression: ." + propertyAccess.getPropertyName());
+            printNode(propertyAccess.getTarget(), childIndent, true);
         } else if (node instanceof CallExpression) {
             CallExpression call = (CallExpression) node;
             System.out.println("CallExpression: " + call.getFunctionName());

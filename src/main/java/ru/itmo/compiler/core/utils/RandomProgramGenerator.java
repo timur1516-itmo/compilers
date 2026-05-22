@@ -96,19 +96,29 @@ public class RandomProgramGenerator {
             return generateSimpleExpression(expectedType);
         }
 
-        return switch (expectedType) {
-            case NUMBER -> generateNumberExpression(depth + 1);
-            case STRING -> generateStringExpression();
-            case BOOL -> generateBoolExpression(depth + 1);
-        };
+        if (Type.NUMBER.equals(expectedType)) {
+            return generateNumberExpression(depth + 1);
+        }
+        if (Type.STRING.equals(expectedType)) {
+            return generateStringExpression();
+        }
+        if (Type.BOOL.equals(expectedType)) {
+            return generateBoolExpression(depth + 1);
+        }
+        throw new IllegalStateException("Unexpected type: " + expectedType);
     }
 
     private String generateSimpleExpression(Type expectedType) {
-        return switch (expectedType) {
-            case NUMBER -> random.nextBoolean() ? generateNumberLiteral() : getRandomVariableNameOfType(Type.NUMBER);
-            case STRING -> random.nextBoolean() ? generateStringLiteral() : getRandomVariableNameOfType(Type.STRING);
-            case BOOL -> random.nextBoolean() ? generateBoolLiteral() : getRandomVariableNameOfType(Type.BOOL);
-        };
+        if (Type.NUMBER.equals(expectedType)) {
+            return random.nextBoolean() ? generateNumberLiteral() : getRandomVariableNameOfType(Type.NUMBER);
+        }
+        if (Type.STRING.equals(expectedType)) {
+            return random.nextBoolean() ? generateStringLiteral() : getRandomVariableNameOfType(Type.STRING);
+        }
+        if (Type.BOOL.equals(expectedType)) {
+            return random.nextBoolean() ? generateBoolLiteral() : getRandomVariableNameOfType(Type.BOOL);
+        }
+        throw new IllegalStateException("Unexpected type: " + expectedType);
     }
 
     private String generateNumberExpression(int depth) {
@@ -176,14 +186,19 @@ public class RandomProgramGenerator {
 
     private String getRandomVariableNameOfType(Type type) {
         List<VariableEntry> matchingVars = declaredVars.stream()
-                .filter(variable -> variable.type() == type)
+                .filter(variable -> variable.type().equals(type))
                 .toList();
         if (matchingVars.isEmpty()) {
-            return switch (type) {
-                case NUMBER -> generateNumberLiteral();
-                case STRING -> generateStringLiteral();
-                case BOOL -> generateBoolLiteral();
-            };
+            if (Type.NUMBER.equals(type)) {
+                return generateNumberLiteral();
+            }
+            if (Type.STRING.equals(type)) {
+                return generateStringLiteral();
+            }
+            if (Type.BOOL.equals(type)) {
+                return generateBoolLiteral();
+            }
+            throw new IllegalStateException("Unexpected type: " + type);
         }
         return matchingVars.get(random.nextInt(matchingVars.size())).name();
     }
@@ -204,7 +219,7 @@ public class RandomProgramGenerator {
     }
 
     private Type randomType() {
-        Type[] types = Type.values();
+        Type[] types = {Type.NUMBER, Type.STRING, Type.BOOL};
         return types[random.nextInt(types.length)];
     }
 
